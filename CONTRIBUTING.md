@@ -8,6 +8,8 @@ Thanks for your interest! Issues and pull requests are welcome.
 make build race lint   # build, run tests with the race detector, vet/staticcheck
 ```
 
+CI runs the same `make race` (on the Go version in `go.mod` and the latest release) and `make lint` with staticcheck plus a gofmt check. To run staticcheck locally: `go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...`.
+
 `CLAUDE.md` describes the architecture, layering, and test harnesses in detail.
 
 ## Guidelines

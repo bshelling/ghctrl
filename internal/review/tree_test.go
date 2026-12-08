@@ -67,12 +67,9 @@ func TestBuildTree_CaseInsensitiveSort(t *testing.T) {
 	for _, r := range rows {
 		names = append(names, r.Node.Name)
 	}
-	// Expected: apple.txt, Banana.txt, Zoo.txt
 	expected := []string{"apple.txt", "Banana.txt", "Zoo.txt"}
-	for i, name := range expected {
-		if rows[i].Node.Name != name {
-			t.Errorf("row %d: expected %q, got %q", i, name, rows[i].Node.Name)
-		}
+	if strings.Join(names, ",") != strings.Join(expected, ",") {
+		t.Errorf("rows = %v, want %v", names, expected)
 	}
 }
 
