@@ -1,6 +1,10 @@
 # ghctrl
 
+[![CI](https://github.com/bshelling/ghctrl/actions/workflows/ci.yml/badge.svg)](https://github.com/bshelling/ghctrl/actions/workflows/ci.yml)
+
 GitHub dashboard for the Rex terminal multiplexer. `ghctrl` is a Bubble Tea TUI that runs in Rex panes, displaying pull requests, Actions runs, approval requests, and mentions.
+
+![ghctrl dashboard: repo sidebar with My PRs, My Actions, Approval Requests and Mentions panes](doc/screenshot.png)
 
 ## Requirements
 
