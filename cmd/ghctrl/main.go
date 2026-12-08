@@ -1,0 +1,237 @@
+// Command ghctrl shows GitHub PRs, Actions runs, approval requests, and
+// mentions in Rex panes.
+//
+//	ghctrl pane <prs|actions|approvals|mentions>   run one pane
+//	ghctrl lua                                       print the Rex Lua module
+//	ghctrl rex-snippet                               print the init.lua line
+//	ghctrl version
+package main
+
+import (
+	"context"
+	_ "embed"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/bshelling/ghctrl/internal/config"
+	"github.com/bshelling/ghctrl/internal/github"
+	"github.com/bshelling/ghctrl/internal/review"
+	"github.com/bshelling/ghctrl/internal/rexstatus"
+	"github.com/bshelling/ghctrl/internal/sections"
+	"github.com/bshelling/ghctrl/internal/sys"
+	"github.com/bshelling/ghctrl/internal/ui"
+)
+
+var version = "dev"
+
+//go:embed ghctrl.lua
+var luaModule string
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "ghctrl:", err)
+		os.Exit(1)
+	}
+}
+
+func usage() string {
+	return `usage:
+  ghctrl pane <` + strings.Join(sections.Names, "|") + `>
+  ghctrl list <section> print one section as plain text and exit
+  ghctrl review <owner/repo> <number>   review a PR: updates, file tree, diffs
+                                        (also owner/repo#N or a PR URL)
+  ghctrl lua            print the Rex Lua module (gh_dashboard action)
+  ghctrl rex-snippet    print the line to add to ~/.config/rex/init.lua
+  ghctrl version`
+}
+
+func run(args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("missing command\n%s", usage())
+	}
+	switch args[0] {
+	case "pane":
+		if len(args) != 2 {
+			return fmt.Errorf("pane needs a section\n%s", usage())
+		}
+		return runPane(args[1])
+	case "list":
+		if len(args) != 2 {
+			return fmt.Errorf("list needs a section\n%s", usage())
+		}
+		return runList(args[1])
+	case "review":
+		repo, n, err := parseReviewTarget(args[1:])
+		if err != nil {
+			return fmt.Errorf("%v\n%s", err, usage())
+		}
+		return runReview(repo, n)
+	case "lua":
+		fmt.Print(luaModule)
+		return nil
+	case "rex-snippet":
+		return printSnippet()
+	case "version", "--version", "-v":
+		fmt.Println(version)
+		return nil
+	case "help", "--help", "-h":
+		fmt.Println(usage())
+		return nil
+	}
+	return fmt.Errorf("unknown command %q\n%s", args[0], usage())
+}
+
+func setup(emitter *rexstatus.Emitter) (sections.Deps, error) {
+	cfg, err := config.Load(config.Path())
+	if err != nil {
+		return sections.Deps{}, err
+	}
+	gh, err := github.New(cfg.Host)
+	if err != nil {
+		return sections.Deps{}, err
+	}
+	return sections.Deps{
+		GH:  gh,
+		Cfg: cfg,
+		Env: ui.Env{
+			Interval:      cfg.PollInterval,
+			MaxItems:      cfg.MaxItems,
+			Emitter:       emitter,
+			RateRemaining: gh.RateRemaining,
+			Open:          sys.OpenURL,
+			Copy:          sys.Copy,
+		},
+	}, nil
+}
+
+func runPane(name string) error {
+	emitter := rexstatus.NewEmitter()
+	deps, err := setup(emitter)
+	if err != nil {
+		return err
+	}
+	sec, err := sections.ByName(name, deps)
+	if err != nil {
+		return err
+	}
+	defer emitter.Clear()
+	_, err = tea.NewProgram(ui.New(sec, deps.Env), tea.WithAltScreen()).Run()
+	return err
+}
+
+// runList fetches a section once and prints it as plain text (no TUI, no
+// Rex status). Handy for scripting and for checking auth/config.
+func runList(name string) error {
+	deps, err := setup(rexstatus.NewEmitterTo(io.Discard))
+	if err != nil {
+		return err
+	}
+	sec, err := sections.ByName(name, deps)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	items, err := sec.Fetch(ctx)
+	if errors.Is(err, ui.ErrNotConfigured) {
+		return fmt.Errorf("no repos configured; add `repos:` to %s", config.Path())
+	}
+	if err != nil {
+		return err
+	}
+	shown := items
+	if n := deps.Cfg.MaxItems; len(shown) > n {
+		shown = shown[:n]
+		fmt.Printf("%s (%d of %d)\n", sec.Title, n, len(items))
+	} else {
+		fmt.Printf("%s (%d)\n", sec.Title, len(items))
+	}
+	for _, it := range shown {
+		title := ansi.Strip(it.Title())
+		if sec.ShowProgress && it.Progress >= 0 {
+			title += fmt.Sprintf(" [%d%%]", it.Progress)
+		}
+		fmt.Printf("%s\n    %s\n    %s\n", title, ansi.Strip(it.Sub), it.URL)
+	}
+	if sec.Status != nil {
+		r := sec.Status(items)
+		fmt.Printf("rex status: %s %s %s\n", r.State, r.Kind, r.Msg)
+	}
+	return nil
+}
+
+// printSnippet installs nothing; it prints what to paste into init.lua.
+func printSnippet() error {
+	home, _ := os.UserHomeDir()
+	dir := filepath.Join(home, ".config", "ghctrl")
+	path := filepath.Join(dir, "ghctrl.lua")
+	fmt.Printf(`# 1. Save the Lua module:
+mkdir -p %s && ghctrl lua > %s
+
+# 2. Add this line to ~/.config/rex/init.lua:
+dofile(os.getenv("HOME") .. "/.config/ghctrl/ghctrl.lua")
+
+# 3. Reload Rex config, then press shift+cmd+g or run:
+rex config reload
+rex do gh_dashboard
+`, dir, path)
+	return nil
+}
+
+// parseReviewTarget accepts "owner/repo N", "owner/repo#N", or a PR URL
+// like https://github.com/owner/repo/pull/N.
+func parseReviewTarget(args []string) (string, int, error) {
+	bad := errors.New("review needs <owner/repo> <number>, owner/repo#N, or a PR URL")
+	switch len(args) {
+	case 2:
+		n, err := strconv.Atoi(strings.TrimPrefix(args[1], "#"))
+		if err != nil || n <= 0 || strings.Count(args[0], "/") != 1 {
+			return "", 0, bad
+		}
+		return args[0], n, nil
+	case 1:
+		t := args[0]
+		if i := strings.Index(t, "://"); i >= 0 {
+			// https://host/owner/repo/pull/N[/...]
+			parts := strings.Split(strings.Trim(t[i+3:], "/"), "/")
+			if len(parts) >= 5 && parts[3] == "pull" {
+				if n, err := strconv.Atoi(parts[4]); err == nil && n > 0 {
+					return parts[1] + "/" + parts[2], n, nil
+				}
+			}
+			return "", 0, bad
+		}
+		repo, num, ok := strings.Cut(t, "#")
+		n, err := strconv.Atoi(num)
+		if !ok || err != nil || n <= 0 || strings.Count(repo, "/") != 1 {
+			return "", 0, bad
+		}
+		return repo, n, nil
+	}
+	return "", 0, bad
+}
+
+// runReview runs the full-screen PR review view. Inside Rex it names its
+// window "PR #N" (the window closes when the view quits).
+func runReview(repo string, n int) error {
+	cfg, err := config.Load(config.Path())
+	if err != nil {
+		return err
+	}
+	gh, err := github.New(cfg.Host)
+	if err != nil {
+		return err
+	}
+	sys.RenameRexWindow(fmt.Sprintf("PR #%d", n))
+	_, err = tea.NewProgram(review.New(gh, repo, n, sys.OpenURL), tea.WithAltScreen()).Run()
+	return err
+}

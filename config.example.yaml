@@ -1,0 +1,22 @@
+# ghctrl configuration file
+# Default location: ~/.config/ghctrl/config.yaml
+# Override with $GHCTRL_CONFIG or $XDG_CONFIG_HOME
+
+# GitHub host (empty uses gh CLI's default host)
+# For GitHub Enterprise Server, specify the hostname
+host: ""
+
+# How often each pane refreshes (minimum 15s, default 5m)
+poll_interval: 5m
+
+# Repos to watch (every pane looks ONLY at these repos)
+# Format: "owner/name"
+repos:
+  - your-org/your-repo
+
+# Maximum items displayed per pane (default 12, clamped 1-50)
+# Title shows "Section (12 of 25)" when capped
+max_items: 12
+
+# PR merge method: squash, merge, or rebase
+merge_method: squash

@@ -1,0 +1,7 @@
+bin/
+*.test
+*.out
+coverage.txt
+coverage.html
+.DS_Store
+HANDOFF.md
