@@ -19,7 +19,7 @@ func Actions(d Deps) ui.Section {
 		Empty:        "No recent workflow runs by you in the configured repos.",
 		ShowProgress: true,
 		Fetch: func(ctx context.Context) ([]ui.Item, error) {
-			repos, err := d.repos()
+			repos, err := d.repos(ctx)
 			if err != nil {
 				return nil, err
 			}

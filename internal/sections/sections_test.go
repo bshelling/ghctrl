@@ -223,3 +223,22 @@ func TestApproveActionHasConfirm(t *testing.T) {
 	}
 	t.Fatal("no 'a' action found")
 }
+
+func TestReposFollowScope(t *testing.T) {
+	d := Deps{Cfg: config.Config{Repos: []string{"o/a", "o/b"}}}
+	got, err := d.repos(context.Background())
+	if err != nil || len(got) != 2 {
+		t.Fatalf("unscoped repos = %v, %v; want all", got, err)
+	}
+	got, err = d.repos(ui.WithScope(context.Background(), "o/b"))
+	if err != nil || len(got) != 1 || got[0] != "o/b" {
+		t.Fatalf("scoped repos = %v, %v; want [o/b]", got, err)
+	}
+	if _, err := (Deps{}).repos(ui.WithScope(context.Background(), "o/b")); !errors.Is(err, ui.ErrNotConfigured) {
+		t.Errorf("scope without config: err = %v", err)
+	}
+	d.Scoped = true
+	if l := d.repoLabel("o/b"); l != "b" {
+		t.Errorf("scoped repoLabel = %q, want b", l)
+	}
+}

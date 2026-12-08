@@ -25,6 +25,7 @@ const (
 	fetchTimeout  = 45 * time.Second
 	actionTimeout = 30 * time.Second
 	maxBackoff    = 10 * time.Minute
+	scopePoll     = time.Second
 )
 
 type mode int
@@ -41,8 +42,10 @@ type (
 		items []Item
 		err   error
 		at    time.Time
+		scope string // Env.Scope value the fetch ran for
 	}
 	tickMsg       struct{ id int }
+	scopeTickMsg  struct{}
 	clearFlashMsg struct{ id int }
 	actionMsg     struct {
 		text    string
@@ -53,8 +56,9 @@ type (
 
 // Model is the Bubble Tea model for one pane.
 type Model struct {
-	sec Section
-	env Env
+	sec   Section
+	env   Env
+	scope string // last value of Env.Scope; fetches run for this
 
 	list    list.Model
 	input   textarea.Model // message box in the input modal
@@ -121,6 +125,10 @@ func New(sec Section, env Env) Model {
 	m.spin.Spinner = spinner.MiniDot
 	m.list.AdditionalShortHelpKeys = m.shortHelp
 	m.list.AdditionalFullHelpKeys = m.fullHelp
+	if env.Scope != nil {
+		m.scope = env.Scope()
+	}
+	m.list.Title = m.title()
 	return m
 }
 
@@ -151,7 +159,24 @@ func (m Model) fullHelp() []key.Binding {
 
 // Init starts the first fetch (New sets loading=true).
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.fetch(), m.spin.Tick)
+	return tea.Batch(m.fetch(), m.spin.Tick, m.watchScope())
+}
+
+// watchScope polls Env.Scope; nil when the pane has no scope.
+func (m Model) watchScope() tea.Cmd {
+	if m.env.Scope == nil {
+		return nil
+	}
+	return tea.Tick(scopePoll, func(time.Time) tea.Msg { return scopeTickMsg{} })
+}
+
+// title is the section title, plus the scope's last path element
+// ("owner/name" -> "name") when the pane is scoped.
+func (m Model) title() string {
+	if m.scope == "" {
+		return m.sec.Title
+	}
+	return m.sec.Title + " · " + m.scope[strings.LastIndex(m.scope, "/")+1:]
 }
 
 const flashTTL = 6 * time.Second
@@ -165,12 +190,12 @@ func (m *Model) setFlash(text string, isErr bool) tea.Cmd {
 }
 
 func (m Model) fetch() tea.Cmd {
-	fetch := m.sec.Fetch
+	fetch, scope := m.sec.Fetch, m.scope
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
+		ctx, cancel := context.WithTimeout(WithScope(context.Background(), scope), fetchTimeout)
 		defer cancel()
 		items, err := fetch(ctx)
-		return fetchedMsg{items: items, err: err, at: time.Now()}
+		return fetchedMsg{items: items, err: err, at: time.Now(), scope: scope}
 	}
 }
 
@@ -217,7 +242,27 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.startFetch()
 
+	case scopeTickMsg:
+		s := m.env.Scope()
+		if s == m.scope {
+			return m, m.watchScope()
+		}
+		// New scope: drop everything about the old one (including a
+		// pending action or detail view on one of its items) and fetch
+		// now, even if an old-scope fetch is still in flight; its result
+		// is discarded below.
+		m.scope = s
+		m.mode, m.pending, m.flash = modeList, nil, ""
+		m.loaded, m.lastErr, m.failures, m.unconfig = false, nil, 0, false
+		m.list.ResetFilter()
+		m.setItems(nil)
+		m.loading = true
+		return m, tea.Batch(m.fetch(), m.spin.Tick, m.watchScope())
+
 	case fetchedMsg:
+		if msg.scope != m.scope {
+			return m, nil // stale: fetched for a previous scope
+		}
 		m.loading = false
 		m.lastAt = msg.at
 		if msg.err != nil {
@@ -333,9 +378,9 @@ func anyProgress(items []Item) bool {
 // countTitle is "Title (n)", or "Title (n of total)" when capped.
 func (m Model) countTitle() string {
 	if m.total > len(m.items) {
-		return fmt.Sprintf("%s (%d of %d)", m.sec.Title, len(m.items), m.total)
+		return fmt.Sprintf("%s (%d of %d)", m.title(), len(m.items), m.total)
 	}
-	return fmt.Sprintf("%s (%d)", m.sec.Title, len(m.items))
+	return fmt.Sprintf("%s (%d)", m.title(), len(m.items))
 }
 
 func (m Model) selected() (Item, bool) {
@@ -536,15 +581,15 @@ func (m Model) View() string {
 	case m.mode == modeDetail:
 		body = m.view.View()
 	case !m.loaded && m.lastErr == nil:
-		body = titleStyle.Render(m.sec.Title) + "\n\n  " + m.spin.View() + " Loading…"
+		body = titleStyle.Render(m.title()) + "\n\n  " + m.spin.View() + " Loading…"
 	case m.unconfig:
-		body = titleStyle.Render(m.sec.Title) + "\n\n  " + promptStyle.Render("No repos configured.") + "\n\n  " +
+		body = titleStyle.Render(m.title()) + "\n\n  " + promptStyle.Render("No repos configured.") + "\n\n  " +
 			footerStyle.Render("Add them to ~/.config/ghctrl/config.yaml:") + "\n\n    repos:\n      - owner/name\n\n  " +
 			footerStyle.Render("then restart the pane (q, then shift+cmd+g).")
 	case m.loaded && len(m.items) == 0:
-		body = titleStyle.Render(m.sec.Title+" (0)") + "\n\n  " + footerStyle.Render(m.emptyText())
+		body = titleStyle.Render(m.title()+" (0)") + "\n\n  " + footerStyle.Render(m.emptyText())
 	case !m.loaded:
-		body = titleStyle.Render(m.sec.Title) + "\n\n  " + errStyle.Render(wrapErr(m.lastErr))
+		body = titleStyle.Render(m.title()) + "\n\n  " + errStyle.Render(wrapErr(m.lastErr))
 	default:
 		body = m.list.View()
 	}

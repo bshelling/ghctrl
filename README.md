@@ -28,7 +28,7 @@ Alternatively, run `ghctrl rex-snippet` to see the full installation steps.
 
 ## Usage
 
-The dashboard opens a "GitHub" window with four panes in a 2×2 grid:
+The dashboard opens a "GitHub" window with a repo sidebar on the left and four panes in a 2×2 grid. The panes show one repo at a time: pick a repo in the sidebar (`enter`) and all four clear and refetch for it. The first configured repo is selected when the dashboard opens.
 
 - **Top-left (prs)**: Your open pull requests
 - **Top-right (actions)**: Your recent workflow runs
@@ -47,7 +47,10 @@ You can also run individual panes directly:
 
 ```bash
 ghctrl pane prs        # or actions, approvals, mentions
+ghctrl sidebar         # repo picker; panes started without --group follow it
 ```
+
+Panes and the sidebar share their selection through a small file in `$XDG_STATE_HOME/ghctrl` (default `~/.local/state/ghctrl`), named by `--group`. The dashboard gives each window its own group.
 
 ### PR Review View
 
@@ -130,7 +133,8 @@ host: ""
 # Poll interval (minimum 15s, default 5m)
 poll_interval: 5m
 
-# Repos to watch (every pane looks ONLY at these repos)
+# Repos to watch (every pane looks ONLY at these repos; the dashboard
+# sidebar lists them and the panes show the selected one)
 repos:
   - owner/repo1
   - owner/repo2

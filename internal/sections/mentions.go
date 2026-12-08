@@ -18,7 +18,7 @@ func Mentions(d Deps) ui.Section {
 		Title: "Mentions",
 		Empty: "No unread mentions in the configured repos.",
 		Fetch: func(ctx context.Context) ([]ui.Item, error) {
-			repos, err := d.repos()
+			repos, err := d.repos(ctx)
 			if err != nil {
 				return nil, err
 			}

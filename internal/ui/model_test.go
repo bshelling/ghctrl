@@ -286,3 +286,62 @@ func TestNotConfigured(t *testing.T) {
 		t.Errorf("want idle status, got %q", h.status.String())
 	}
 }
+
+func TestScopeChangeRefetchesAndDropsStale(t *testing.T) {
+	cur := "o/a"
+	var fetchedFor []string
+	sec := Section{Name: "t", Title: "T", Fetch: func(ctx context.Context) ([]Item, error) {
+		s := ScopeFrom(ctx)
+		fetchedFor = append(fetchedFor, s)
+		return []Item{{Key: s, Head: s}}, nil
+	}}
+	m := New(sec, Env{Interval: time.Minute, Emitter: rexstatus.NewEmitterTo(&bytes.Buffer{}), Scope: func() string { return cur }})
+	step := func(msg tea.Msg) {
+		nm, _ := m.Update(msg)
+		m = nm.(Model)
+	}
+	step(tea.WindowSizeMsg{Width: 60, Height: 20})
+	staleA := m.fetch()()
+	step(staleA)
+	if len(m.items) != 1 || m.items[0].Key != "o/a" || !strings.Contains(m.list.Title, "T · a") {
+		t.Fatalf("initial items=%v title=%q", m.items, m.list.Title)
+	}
+
+	step(scopeTickMsg{}) // unchanged scope: nothing happens
+	if m.loading || len(m.items) != 1 {
+		t.Fatalf("unchanged scope reset the pane")
+	}
+
+	cur = "o/b"
+	m.mode = modeDetail
+	step(scopeTickMsg{})
+	if !m.loading || len(m.items) != 0 || m.mode != modeList || m.scope != "o/b" {
+		t.Fatalf("after scope change: loading=%v items=%v mode=%v scope=%q", m.loading, m.items, m.mode, m.scope)
+	}
+	if !strings.Contains(ansi.Strip(m.View()), "T · b") {
+		t.Errorf("loading view lacks new scope:\n%s", ansi.Strip(m.View()))
+	}
+
+	step(staleA) // old-scope result arriving late is ignored
+	if !m.loading || len(m.items) != 0 {
+		t.Fatalf("stale result applied: items=%v", m.items)
+	}
+
+	step(m.fetch()())
+	if m.loading || len(m.items) != 1 || m.items[0].Key != "o/b" || !strings.Contains(m.list.Title, "T · b (1)") {
+		t.Fatalf("new scope items=%v title=%q", m.items, m.list.Title)
+	}
+	if fetchedFor[len(fetchedFor)-1] != "o/b" {
+		t.Errorf("fetches ran for %v", fetchedFor)
+	}
+}
+
+func TestUnscopedPaneHasNoWatcher(t *testing.T) {
+	h := newHarness(t)
+	if h.m.watchScope() != nil {
+		t.Error("watchScope without Env.Scope should be nil")
+	}
+	if h.m.title() != "Test" {
+		t.Errorf("title = %q", h.m.title())
+	}
+}

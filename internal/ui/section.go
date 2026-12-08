@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/bubbles/list"
+
 	"github.com/bshelling/ghctrl/internal/rexstatus"
 )
 
@@ -90,4 +92,28 @@ type Env struct {
 	RateRemaining func() int64
 	Open          func(url string) error
 	Copy          func(text string) error
+	// Scope, when set, is polled every second. Its value is passed to
+	// Fetch via the context (ScopeFrom) and shown in the title; when it
+	// changes, the pane clears and refetches.
+	Scope func() string
 }
+
+type scopeKey struct{}
+
+// WithScope returns ctx carrying a pane's scope for Section.Fetch.
+func WithScope(ctx context.Context, scope string) context.Context {
+	return context.WithValue(ctx, scopeKey{}, scope)
+}
+
+// ScopeFrom is the scope a fetch runs for ("" when the pane is unscoped).
+func ScopeFrom(ctx context.Context) string {
+	s, _ := ctx.Value(scopeKey{}).(string)
+	return s
+}
+
+// ItemDelegate is the pane list delegate, for other ghctrl views that list
+// Items with the same look.
+func ItemDelegate() list.ItemDelegate { return styledDelegate(false) }
+
+// TitleStyle is the pane title style.
+var TitleStyle = titleStyle

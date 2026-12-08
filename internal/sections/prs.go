@@ -18,7 +18,7 @@ func PRs(d Deps) ui.Section {
 		Title: "My PRs",
 		Empty: "You have no open pull requests in the configured repos.",
 		Fetch: func(ctx context.Context) ([]ui.Item, error) {
-			repos, err := d.repos()
+			repos, err := d.repos(ctx)
 			if err != nil {
 				return nil, err
 			}

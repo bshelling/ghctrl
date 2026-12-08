@@ -22,6 +22,8 @@ type Deps struct {
 	GH  *github.Client
 	Cfg config.Config
 	Env ui.Env
+	// Scoped panes show one repo at a time (Env.Scope is set).
+	Scoped bool
 }
 
 // Names lists sections in dashboard order.
@@ -131,18 +133,24 @@ func viewChangesAction(pr func(ui.Item) (github.PullRequest, bool)) ui.Action {
 	}
 }
 
-// repos returns the configured repos, or ui.ErrNotConfigured when there are none.
-func (d Deps) repos() ([]string, error) {
+// repos returns the repos a fetch covers: the pane's scope (the repo picked
+// in the dashboard sidebar, see ui.ScopeFrom) when set, otherwise every
+// configured repo; ui.ErrNotConfigured when none are configured.
+func (d Deps) repos(ctx context.Context) ([]string, error) {
 	if len(d.Cfg.Repos) == 0 {
 		return nil, ui.ErrNotConfigured
+	}
+	if s := ui.ScopeFrom(ctx); s != "" {
+		return []string{s}, nil
 	}
 	return d.Cfg.Repos, nil
 }
 
-// repoLabel shortens "owner/name" to "name" when only one repo is configured,
-// since the owner is then redundant and pane width is scarce.
+// repoLabel shortens "owner/name" to "name" when panes show a single repo
+// (one configured, or Scoped to the sidebar's pick), since the owner is then
+// redundant and pane width is scarce.
 func (d Deps) repoLabel(full string) string {
-	if len(d.Cfg.Repos) == 1 {
+	if d.Scoped || len(d.Cfg.Repos) == 1 {
 		if _, name, ok := strings.Cut(full, "/"); ok {
 			return name
 		}

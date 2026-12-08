@@ -2,6 +2,7 @@
 // mentions in Rex panes.
 //
 //	ghctrl pane <prs|actions|approvals|mentions>   run one pane
+//	ghctrl sidebar                                   run the repo picker
 //	ghctrl lua                                       print the Rex Lua module
 //	ghctrl rex-snippet                               print the init.lua line
 //	ghctrl version
@@ -26,7 +27,9 @@ import (
 	"github.com/bshelling/ghctrl/internal/github"
 	"github.com/bshelling/ghctrl/internal/review"
 	"github.com/bshelling/ghctrl/internal/rexstatus"
+	"github.com/bshelling/ghctrl/internal/scope"
 	"github.com/bshelling/ghctrl/internal/sections"
+	"github.com/bshelling/ghctrl/internal/sidebar"
 	"github.com/bshelling/ghctrl/internal/sys"
 	"github.com/bshelling/ghctrl/internal/ui"
 )
@@ -45,7 +48,10 @@ func main() {
 
 func usage() string {
 	return `usage:
-  ghctrl pane <` + strings.Join(sections.Names, "|") + `>
+  ghctrl pane <` + strings.Join(sections.Names, "|") + `> [--group id]
+                        run one pane, scoped to the repo picked in the sidebar
+  ghctrl sidebar [--group id]
+                        pick the repo the dashboard's panes show
   ghctrl list <section> print one section as plain text and exit
   ghctrl review <owner/repo> <number>   review a PR: updates, file tree, diffs
                                         (also owner/repo#N or a PR URL)
@@ -60,10 +66,17 @@ func run(args []string) error {
 	}
 	switch args[0] {
 	case "pane":
-		if len(args) != 2 {
+		rest, group, err := parseGroup(args[1:])
+		if err != nil || len(rest) != 1 {
 			return fmt.Errorf("pane needs a section\n%s", usage())
 		}
-		return runPane(args[1])
+		return runPane(rest[0], group)
+	case "sidebar":
+		rest, group, err := parseGroup(args[1:])
+		if err != nil || len(rest) != 0 {
+			return fmt.Errorf("sidebar takes only --group\n%s", usage())
+		}
+		return runSidebar(group)
 	case "list":
 		if len(args) != 2 {
 			return fmt.Errorf("list needs a section\n%s", usage())
@@ -90,6 +103,30 @@ func run(args []string) error {
 	return fmt.Errorf("unknown command %q\n%s", args[0], usage())
 }
 
+// parseGroup removes "--group id" (or "--group=id") from args. The group
+// names the dashboard whose sidebar selection a pane follows.
+func parseGroup(args []string) (rest []string, group string, err error) {
+	group = scope.DefaultGroup
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--group":
+			if i+1 >= len(args) || args[i+1] == "" {
+				return nil, "", errors.New("--group needs a value")
+			}
+			group = args[i+1]
+			i++
+		case strings.HasPrefix(a, "--group="):
+			if group = strings.TrimPrefix(a, "--group="); group == "" {
+				return nil, "", errors.New("--group needs a value")
+			}
+		default:
+			rest = append(rest, a)
+		}
+	}
+	return rest, group, nil
+}
+
 func setup(emitter *rexstatus.Emitter) (sections.Deps, error) {
 	cfg, err := config.Load(config.Path())
 	if err != nil {
@@ -113,12 +150,16 @@ func setup(emitter *rexstatus.Emitter) (sections.Deps, error) {
 	}, nil
 }
 
-func runPane(name string) error {
+func runPane(name, group string) error {
 	emitter := rexstatus.NewEmitter()
 	deps, err := setup(emitter)
 	if err != nil {
 		return err
 	}
+	// Panes show one repo at a time: the sidebar's pick for this group.
+	w, repos := scope.NewWatcher(group), deps.Cfg.Repos
+	deps.Env.Scope = func() string { return scope.Resolve(w.Current(), repos) }
+	deps.Scoped = true
 	sec, err := sections.ByName(name, deps)
 	if err != nil {
 		return err
@@ -167,6 +208,21 @@ func runList(name string) error {
 		fmt.Printf("rex status: %s %s %s\n", r.State, r.Kind, r.Msg)
 	}
 	return nil
+}
+
+// runSidebar runs the repo picker for a dashboard group. It needs only the
+// config, not GitHub auth.
+func runSidebar(group string) error {
+	cfg, err := config.Load(config.Path())
+	if err != nil {
+		return err
+	}
+	if group != scope.DefaultGroup {
+		// Per-dashboard groups are one-off; don't leave a file per dashboard.
+		defer os.Remove(scope.Path(group))
+	}
+	_, err = tea.NewProgram(sidebar.New(group, cfg.Repos), tea.WithAltScreen()).Run()
+	return err
 }
 
 // printSnippet installs nothing; it prints what to paste into init.lua.

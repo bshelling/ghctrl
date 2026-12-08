@@ -3,7 +3,7 @@
 --   dofile(os.getenv("HOME") .. "/.config/ghctrl/ghctrl.lua")
 --
 -- Actions:
---   gh_dashboard            open a "GitHub" window with four panes (2x2)
+--   gh_dashboard            open a "GitHub" window: repo sidebar + four panes (2x2)
 --   gh_pane section=<name>  split the focused block with one pane
 --   gh_refresh              refresh every ghctrl pane in this session (shift+cmd+r)
 -- Sections: prs, actions, approvals, mentions
@@ -12,23 +12,36 @@ local home = os.getenv("HOME") or ""
 -- Login shells read PATH from profile files; prepend common install dirs too.
 local path_prepend = { home .. "/.local/bin", home .. "/go/bin", "/opt/homebrew/bin", "/usr/local/bin" }
 
-local function pane(section)
+local function ghctrl(command)
   return rex.layout.block{
     flavor = "com.superlogical.terminal.shell",
-    options = {
-      command = { "ghctrl", "pane", section },
-      path_prepend = path_prepend,
-    },
+    options = { command = command, path_prepend = path_prepend },
   }
+end
+
+-- group ties one dashboard's sidebar to its panes; nil uses the default group.
+local function pane(section, group)
+  local cmd = { "ghctrl", "pane", section }
+  if group then table.insert(cmd, "--group"); table.insert(cmd, group) end
+  return ghctrl(cmd)
+end
+
+-- A dashboard id unique enough to keep two open dashboards independent.
+local function new_group(ctx)
+  local ok, t = pcall(os.time)
+  local id = tostring(ctx.block_id or "dash") .. "-" .. (ok and tostring(t) or "0")
+  return (id:gsub("[^%w%-_.]", "_"))
 end
 
 rex.action{
   name = "gh_dashboard",
   title = "GitHub Dashboard",
   run = function(ctx)
-    local layout = rex.layout.vertical(0.5,
-      rex.layout.horizontal(0.5, pane("prs"), pane("actions")),
-      rex.layout.horizontal(0.5, pane("approvals"), pane("mentions")))
+    local g = new_group(ctx)
+    local grid = rex.layout.vertical(0.5,
+      rex.layout.horizontal(0.5, pane("prs", g), pane("actions", g)),
+      rex.layout.horizontal(0.5, pane("approvals", g), pane("mentions", g)))
+    local layout = rex.layout.horizontal(0.16, ghctrl({ "ghctrl", "sidebar", "--group", g }), grid)
     local w, err = rex.session.new_window{ layout = layout, window_label = "GitHub" }
     if err ~= nil then error(err, 0) end
     return w

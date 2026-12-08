@@ -23,7 +23,7 @@ func Approvals(d Deps) ui.Section {
 		Empty:        "Nothing in the configured repos awaits your review or approval.",
 		ShowProgress: true, // deployment gates only; PR rows stay blank
 		Fetch: func(ctx context.Context) ([]ui.Item, error) {
-			repos, err := d.repos()
+			repos, err := d.repos(ctx)
 			if err != nil {
 				return nil, err
 			}

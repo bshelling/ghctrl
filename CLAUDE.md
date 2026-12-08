@@ -47,6 +47,7 @@ internal/ui/{model,section}.go
 internal/github/*.go
 internal/rexstatus/status.go
 internal/review/{model,tree,diff}.go
+internal/sidebar/sidebar.go  →  internal/scope/scope.go
 ```
 
 - **cmd/ghctrl**: Entry point, subcommands (pane, list, review, lua, rex-snippet, version, help). Embeds the Lua module from `cmd/ghctrl/ghctrl.lua`.
@@ -56,6 +57,9 @@ internal/review/{model,tree,diff}.go
 - **internal/rexstatus**: OSC 7501 program-status reports for Rex tab and session indicators.
 - **internal/config**: Loads `~/.config/ghctrl/config.yaml` (or `$GHCTRL_CONFIG` / `$XDG_CONFIG_HOME`). Validates and deduplicates `repos` (case-insensitively) and clamps `max_items` to 1–50.
 - **internal/sys**: OSC 52 copy and `rex open` for URLs (works over remote Rex connections).
+- **internal/scope**: Cross-process repo selection. Panes are separate processes, so the sidebar writes the selected repo to `$XDG_STATE_HOME/ghctrl/scope-<group>` (atomic rename) and panes poll it with a `Watcher` (re-reads only on mtime/size change). `Resolve` is the one place that enforces "a configured repo, else the first". `gh_dashboard` passes a per-window `--group` to the sidebar and all four panes.
+- **internal/sidebar**: The repo picker (`ghctrl sidebar`). It lists `cfg.Repos` with ui's delegate, and `enter` writes the scope. No API calls.
+- **Scoping in panes**: `ui.Env.Scope` is polled every second. On a change the model clears, refetches, and drops any in-flight `fetchedMsg` from the old scope. The scope reaches `Section.Fetch` via the context (`ui.WithScope`/`ui.ScopeFrom`), and `sections.Deps.repos(ctx)` narrows to it. `ghctrl list` is unscoped (all repos).
 - **internal/review**: Full-screen PR review view (`ghctrl review` or `v` from panes). `model.go` is the Bubble Tea view with two tabs (Files and Updates), handling all keyboard input and modal flows; `tree.go` and `diff.go` are pure renderers for the file tree (collapsed chains, status letters, viewed marks) and unified diff (line-number gutter, hunk navigation, wrap). The API interface makes it testable with a fake. Reuses `ui.RenderModal`/`Overlay`/`NewMessageBox` for the review submission modal. `Action.Exec` (ui) runs a command full-screen via `tea.ExecProcess` when it returns non-nil; inside Rex the action's `Run` opens a tab instead.
 
 ### Section/Action/Item Abstraction
@@ -99,7 +103,7 @@ The GitHub client wraps `go-gh` with an in-memory ETag cache (`internal/github/c
 
 ### Repo Scoping
 
-Every pane looks ONLY at repos listed under `repos:` in `config.yaml`. Repo auto-discovery (via user events or PR search) was removed. With no repos configured, each pane shows a setup hint and reports Rex status `idle`; `ghctrl list` errors with a hint. When exactly one repo is configured, subtitles show just the repo name without the owner (see `repoLabel` in `internal/sections/common.go`).
+Every pane looks ONLY at repos listed under `repos:` in `config.yaml`. Repo auto-discovery (via user events or PR search) was removed. With no repos configured, each pane shows a setup hint and reports Rex status `idle`; `ghctrl list` errors with a hint. Dashboard panes show one repo at a time (the sidebar's pick, see `internal/scope`). When panes are scoped or exactly one repo is configured, subtitles show just the repo name without the owner (see `repoLabel` in `internal/sections/common.go`).
 
 ## Rex Constraints
 

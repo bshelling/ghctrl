@@ -20,10 +20,23 @@ ghctrl defines these in `~/.config/ghctrl/ghctrl.lua`, which `~/.config/rex/init
 
 | Shortcut | Action | What it does |
 |---|---|---|
-| `shift+cmd+g` | `gh_dashboard` | Open a **GitHub** tab with four panes: My PRs, My Actions, Approval Requests, Mentions |
+| `shift+cmd+g` | `gh_dashboard` | Open a **GitHub** tab with a repo sidebar on the left and four panes: My PRs, My Actions, Approval Requests, Mentions |
 | `shift+cmd+r` | `gh_refresh` | Refresh **every** ghctrl pane in the current Rex session, from any tab |
 
 > `shift+cmd+g` replaces Rex's default *Go to Directory* and *Find Previous* bindings.
+
+---
+
+## Repo sidebar (left of the dashboard)
+
+Lists the repos under `repos:` in `config.yaml`. The four panes show **one repo at a time**, the one marked `●`. The first repo is selected when a dashboard opens. Each dashboard has its own selection.
+
+| Key | Does |
+|---|---|
+| `↑`/`↓` or `k`/`j` | Move |
+| `enter` or `space` | Select the repo. All four panes clear and refetch for it, and their titles show it (`My PRs · name`) |
+| `/` | Filter repos |
+| `q` / `ctrl+c` | Quit the sidebar |
 
 ---
 
@@ -240,7 +253,7 @@ Open the palette with `shift+cmd+p` and type the title. Or run the action name f
 
 | Palette title | Command | Does |
 |---|---|---|
-| GitHub Dashboard | `rex do gh_dashboard` | Open the 4-pane GitHub tab |
+| GitHub Dashboard | `rex do gh_dashboard` | Open the GitHub tab (repo sidebar + 4 panes) |
 | GitHub: Refresh Panes | `rex do gh_refresh` | Refresh all ghctrl panes; prints `{"refreshed": N}` |
 | GitHub Pane | `rex do gh_pane section=prs` | Split the current pane and add one section beside it. Sections: `prs`, `actions`, `approvals`, `mentions`. Without `section=` you pick from a list |
 
@@ -252,7 +265,8 @@ After changing `~/.config/rex/init.lua`, run `rex config reload`.
 
 | Command | Does |
 |---|---|
-| `ghctrl pane <section>` | Run one pane in the current terminal (`prs`, `actions`, `approvals`, `mentions`) |
+| `ghctrl pane <section> [--group id]` | Run one pane in the current terminal (`prs`, `actions`, `approvals`, `mentions`). It shows the repo selected in the sidebar of the same `--group` (default `default`), or the first configured repo |
+| `ghctrl sidebar [--group id]` | Run the repo sidebar. Selecting a repo re-scopes every pane in the same group |
 | `ghctrl list <section>` | Print a section as plain text and exit, with progress as `[N%]` and the computed Rex status. Good for checking auth and config |
 | `ghctrl review <owner/repo> <number>` | Review a PR: updates, file tree, diffs. Also accepts `owner/repo#N` or a PR URL |
 | `ghctrl lua` | Print the Rex Lua module |

@@ -3,6 +3,7 @@ package main
 import (
 	"io"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -78,6 +79,10 @@ func TestRunErrors(t *testing.T) {
 		{[]string{"bogus"}, `unknown command "bogus"`},
 		{[]string{"pane"}, "pane needs a section"},
 		{[]string{"pane", "prs", "x"}, "pane needs a section"},
+		{[]string{"pane", "prs", "--group"}, "pane needs a section"},
+		{[]string{"pane", "--group", "g"}, "pane needs a section"},
+		{[]string{"sidebar", "extra"}, "sidebar takes only --group"},
+		{[]string{"sidebar", "--group="}, "sidebar takes only --group"},
 		{[]string{"list"}, "list needs a section"},
 		{[]string{"review"}, "review needs"},
 		{[]string{"review", "o/r", "nope"}, "review needs"},
@@ -123,6 +128,31 @@ func TestUsageListsAllSections(t *testing.T) {
 	for _, s := range []string{"prs", "actions", "approvals", "mentions"} {
 		if !strings.Contains(u, s) {
 			t.Errorf("usage missing section %q", s)
+		}
+	}
+}
+
+func TestParseGroup(t *testing.T) {
+	cases := []struct {
+		args  []string
+		rest  []string
+		group string
+	}{
+		{[]string{"prs"}, []string{"prs"}, "default"},
+		{nil, nil, "default"},
+		{[]string{"prs", "--group", "dash-1"}, []string{"prs"}, "dash-1"},
+		{[]string{"--group", "dash-1", "prs"}, []string{"prs"}, "dash-1"},
+		{[]string{"--group=dash-2", "prs"}, []string{"prs"}, "dash-2"},
+	}
+	for _, c := range cases {
+		rest, group, err := parseGroup(c.args)
+		if err != nil || group != c.group || !reflect.DeepEqual(rest, c.rest) {
+			t.Errorf("parseGroup(%q) = %q, %q, %v; want %q, %q", c.args, rest, group, err, c.rest, c.group)
+		}
+	}
+	for _, bad := range [][]string{{"--group"}, {"prs", "--group", ""}, {"--group="}} {
+		if _, _, err := parseGroup(bad); err == nil {
+			t.Errorf("parseGroup(%q): want error", bad)
 		}
 	}
 }
