@@ -1,4 +1,4 @@
-package rexstatus
+package progstatus
 
 import (
 	"bytes"

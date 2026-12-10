@@ -1,6 +1,6 @@
 // Package scope shares the dashboard's selected repo between processes.
 //
-// Every Rex pane is its own ghctrl process, so the sidebar writes the
+// Every Zellij pane is its own ghctrl process, so the sidebar writes the
 // selection to a small file and the panes watch it. A group names one
 // dashboard so two open dashboards don't fight over the selection.
 package scope

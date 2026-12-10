@@ -109,8 +109,11 @@ func TestRunInfoCommands(t *testing.T) {
 		{[]string{"-v"}, version + "\n"},
 		{[]string{"help"}, "usage:"},
 		{[]string{"-h"}, "ghctrl review <owner/repo> <number>"},
-		{[]string{"lua"}, "gh_dashboard"},
-		{[]string{"rex-snippet"}, "ghctrl lua >"},
+		{[]string{"layout"}, `layout {`},
+		{[]string{"layout"}, `"pane" "prs"`},
+		{[]string{"layout", "--group", "g"}, `"--group" "g"`},
+		{[]string{"zellij-snippet"}, "Alt g"},
+		{[]string{"zellij-snippet"}, "ghctrl layout"},
 	}
 	for _, tc := range cases {
 		out, err := captureStdout(t, func() error { return run(tc.args) })
@@ -120,6 +123,13 @@ func TestRunInfoCommands(t *testing.T) {
 		if !strings.Contains(out, tc.want) {
 			t.Errorf("run(%q) output %q lacks %q", tc.args, out, tc.want)
 		}
+	}
+}
+
+func TestLayoutDefaultHasNoGroup(t *testing.T) {
+	out, err := captureStdout(t, func() error { return run([]string{"layout"}) })
+	if err != nil || strings.Contains(out, "--group") {
+		t.Errorf("layout default: err=%v, output has --group:\n%s", err, out)
 	}
 }
 

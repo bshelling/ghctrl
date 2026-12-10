@@ -18,7 +18,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/cli/go-gh/v2/pkg/api"
 
-	"github.com/bshelling/ghctrl/internal/rexstatus"
+	"github.com/bshelling/ghctrl/internal/progstatus"
 )
 
 const (
@@ -114,7 +114,7 @@ func New(sec Section, env Env) Model {
 	l.Title = sec.Title
 	l.Styles.Title = titleStyle
 	l.SetShowStatusBar(false)
-	l.DisableQuitKeybindings() // we own q / ctrl+c so we can clear Rex status
+	l.DisableQuitKeybindings() // we own q / ctrl+c so we can clear program status
 	// Free letters for section actions: list defaults bind g/G and h/l/b/u/f/d.
 	l.KeyMap.GoToStart = key.NewBinding(key.WithKeys("home"), key.WithHelp("home", "top"))
 	l.KeyMap.GoToEnd = key.NewBinding(key.WithKeys("end"), key.WithHelp("end", "bottom"))
@@ -269,7 +269,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if errors.Is(msg.err, ErrNotConfigured) {
 				m.unconfig, m.loaded, m.lastErr, m.failures = true, true, nil, 0
 				m.setItems(nil)
-				m.env.Emitter.Emit(rexstatus.Report{State: rexstatus.Idle, Title: m.sec.Title, Msg: "No repos configured"})
+				m.env.Emitter.Emit(progstatus.Report{State: progstatus.Idle, Title: m.sec.Title, Msg: "No repos configured"})
 				return m, m.scheduleTick()
 			}
 			m.lastErr = msg.err
@@ -306,7 +306,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.quit()
 		case "ctrl+r":
 			// Works in every mode without leaving it; this is also the byte
-			// the Rex gh_refresh action types into each pane.
+			// `ghctrl refresh` types into each pane.
 			return m, m.startFetch()
 		}
 		switch m.mode {
@@ -585,7 +585,7 @@ func (m Model) View() string {
 	case m.unconfig:
 		body = titleStyle.Render(m.title()) + "\n\n  " + promptStyle.Render("No repos configured.") + "\n\n  " +
 			footerStyle.Render("Add them to ~/.config/ghctrl/config.yaml:") + "\n\n    repos:\n      - owner/name\n\n  " +
-			footerStyle.Render("then restart the pane (q, then shift+cmd+g).")
+			footerStyle.Render("then restart the pane (q, then Alt g).")
 	case m.loaded && len(m.items) == 0:
 		body = titleStyle.Render(m.title()+" (0)") + "\n\n  " + footerStyle.Render(m.emptyText())
 	case !m.loaded:
@@ -657,10 +657,10 @@ func detailText(it Item) string {
 	return b.String()
 }
 
-func errorReport(sec Section, err error) rexstatus.Report {
-	r := rexstatus.Report{State: rexstatus.Error, Title: sec.Title, Msg: truncate(err.Error(), 120)}
+func errorReport(sec Section, err error) progstatus.Report {
+	r := progstatus.Report{State: progstatus.Error, Title: sec.Title, Msg: truncate(err.Error(), 120)}
 	if isAuthErr(err) {
-		r.State, r.Kind = rexstatus.Blocked, rexstatus.Auth
+		r.State, r.Kind = progstatus.Blocked, progstatus.Auth
 	}
 	return r
 }

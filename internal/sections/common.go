@@ -15,6 +15,7 @@ import (
 	"github.com/bshelling/ghctrl/internal/github"
 	"github.com/bshelling/ghctrl/internal/sys"
 	"github.com/bshelling/ghctrl/internal/ui"
+	"github.com/bshelling/ghctrl/internal/zellij"
 )
 
 // Deps are shared by all sections.
@@ -111,13 +112,13 @@ func (d Deps) withProgress(ctx context.Context, items []ui.Item, run func(ui.Ite
 }
 
 // viewChangesAction opens the PR review view (updates, file tree, diffs):
-// in a new Rex tab inside Rex, otherwise full-screen in this terminal.
+// in a new Zellij tab inside Zellij, otherwise full-screen in this terminal.
 func viewChangesAction(pr func(ui.Item) (github.PullRequest, bool)) ui.Action {
 	return ui.Action{
 		Key: "v", Help: "view changes", Local: true,
 		When: func(it ui.Item) bool { _, ok := pr(it); return ok },
 		Exec: func(it ui.Item) *exec.Cmd {
-			if sys.InRex() {
+			if zellij.InZellij() {
 				return nil // Run opens a tab instead
 			}
 			p, _ := pr(it)
@@ -125,7 +126,7 @@ func viewChangesAction(pr func(ui.Item) (github.PullRequest, bool)) ui.Action {
 		},
 		Run: func(_ context.Context, it ui.Item, _ string) (string, error) {
 			p, _ := pr(it)
-			if err := sys.OpenReviewTab(p.Repo, p.Number); err != nil {
+			if err := zellij.OpenReviewTab(sys.Self(), p.Repo, p.Number); err != nil {
 				return "", err
 			}
 			return fmt.Sprintf("Opened PR #%d in a new tab", p.Number), nil

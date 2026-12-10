@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/bshelling/ghctrl/internal/github"
-	"github.com/bshelling/ghctrl/internal/rexstatus"
+	"github.com/bshelling/ghctrl/internal/progstatus"
 	"github.com/bshelling/ghctrl/internal/ui"
 )
 
@@ -80,7 +80,7 @@ func PRs(d Deps) ui.Section {
 				},
 			},
 		},
-		Status: func(items []ui.Item) rexstatus.Report {
+		Status: func(items []ui.Item) progstatus.Report {
 			failing, approved := 0, 0
 			for _, it := range items {
 				p := pr(it)
@@ -95,9 +95,9 @@ func PRs(d Deps) ui.Section {
 			if approved > 0 {
 				msg += fmt.Sprintf(" · %d approved", approved)
 			}
-			r := rexstatus.Report{State: rexstatus.Idle, Title: "My PRs", Msg: msg}
+			r := progstatus.Report{State: progstatus.Idle, Title: "My PRs", Msg: msg}
 			if failing > 0 {
-				r.State = rexstatus.Error
+				r.State = progstatus.Error
 				r.Msg += fmt.Sprintf(" · %d failing", failing)
 			}
 			return r

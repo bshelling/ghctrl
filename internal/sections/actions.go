@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/bshelling/ghctrl/internal/github"
-	"github.com/bshelling/ghctrl/internal/rexstatus"
+	"github.com/bshelling/ghctrl/internal/progstatus"
 	"github.com/bshelling/ghctrl/internal/ui"
 )
 
@@ -65,7 +65,7 @@ func Actions(d Deps) ui.Section {
 				},
 			},
 		},
-		Status: func(items []ui.Item) rexstatus.Report {
+		Status: func(items []ui.Item) progstatus.Report {
 			return runsStatus(items, run)
 		},
 	}
@@ -73,7 +73,7 @@ func Actions(d Deps) ui.Section {
 
 // runsStatus: working while anything runs; error if the newest finished run
 // failed; otherwise idle.
-func runsStatus(items []ui.Item, run func(ui.Item) github.WorkflowRun) rexstatus.Report {
+func runsStatus(items []ui.Item, run func(ui.Item) github.WorkflowRun) progstatus.Report {
 	active := 0
 	var latest *github.WorkflowRun
 	for _, it := range items {
@@ -84,14 +84,14 @@ func runsStatus(items []ui.Item, run func(ui.Item) github.WorkflowRun) rexstatus
 			latest = &r // items are newest-first
 		}
 	}
-	base := rexstatus.Report{Title: "My Actions"}
+	base := progstatus.Report{Title: "My Actions"}
 	switch {
 	case active > 0:
-		base.State, base.Msg = rexstatus.Working, plural(active, "run")+" in progress"
+		base.State, base.Msg = progstatus.Working, plural(active, "run")+" in progress"
 	case latest != nil && latest.Failed():
-		base.State, base.Msg = rexstatus.Error, fmt.Sprintf("%s failed in %s", latest.Name, latest.Repo())
+		base.State, base.Msg = progstatus.Error, fmt.Sprintf("%s failed in %s", latest.Name, latest.Repo())
 	default:
-		base.State, base.Msg = rexstatus.Idle, plural(len(items), "recent run")
+		base.State, base.Msg = progstatus.Idle, plural(len(items), "recent run")
 	}
 	return base
 }

@@ -9,7 +9,7 @@ import (
 
 	"github.com/bshelling/ghctrl/internal/config"
 	"github.com/bshelling/ghctrl/internal/github"
-	"github.com/bshelling/ghctrl/internal/rexstatus"
+	"github.com/bshelling/ghctrl/internal/progstatus"
 	"github.com/bshelling/ghctrl/internal/ui"
 )
 
@@ -30,12 +30,12 @@ func TestRunsStatus(t *testing.T) {
 	tests := []struct {
 		name  string
 		items []ui.Item
-		want  rexstatus.State
+		want  progstatus.State
 	}{
-		{"empty", nil, rexstatus.Idle},
-		{"running wins", runItems(run("in_progress", ""), run("completed", "failure")), rexstatus.Working},
-		{"latest failed", runItems(run("completed", "failure"), run("completed", "success")), rexstatus.Error},
-		{"older failure ignored", runItems(run("completed", "success"), run("completed", "failure")), rexstatus.Idle},
+		{"empty", nil, progstatus.Idle},
+		{"running wins", runItems(run("in_progress", ""), run("completed", "failure")), progstatus.Working},
+		{"latest failed", runItems(run("completed", "failure"), run("completed", "success")), progstatus.Error},
+		{"older failure ignored", runItems(run("completed", "success"), run("completed", "failure")), progstatus.Idle},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -49,25 +49,25 @@ func TestRunsStatus(t *testing.T) {
 func TestStatusReports(t *testing.T) {
 	d := Deps{}
 	prItems := []ui.Item{prItem(Deps{}, github.PullRequest{ID: "1", Checks: "FAILURE"}), prItem(Deps{}, github.PullRequest{ID: "2", Checks: "SUCCESS"})}
-	if r := PRs(d).Status(prItems); r.State != rexstatus.Error {
+	if r := PRs(d).Status(prItems); r.State != progstatus.Error {
 		t.Errorf("prs: got %s, want error", r.State)
 	}
-	if r := PRs(d).Status(prItems[1:]); r.State != rexstatus.Idle {
+	if r := PRs(d).Status(prItems[1:]); r.State != progstatus.Idle {
 		t.Errorf("prs: got %s, want idle", r.State)
 	}
 
 	ap := Approvals(d)
-	if r := ap.Status(nil); r.State != rexstatus.Idle {
+	if r := ap.Status(nil); r.State != progstatus.Idle {
 		t.Errorf("approvals empty: got %s", r.State)
 	}
 	r := ap.Status([]ui.Item{reviewItem(Deps{}, github.PullRequest{ID: "1"}), deployItem(Deps{}, github.PendingDeployment{Environment: "prod"})})
-	if r.State != rexstatus.Blocked || r.Kind != rexstatus.Permission || r.Msg != "1 deployment · 1 review awaiting you" {
+	if r.State != progstatus.Blocked || r.Kind != progstatus.Permission || r.Msg != "1 deployment · 1 review awaiting you" {
 		t.Errorf("approvals: %+v", r)
 	}
 
 	mn := Mentions(d)
 	r = mn.Status([]ui.Item{mentionItem(Deps{}, github.Mention{ThreadID: "t", Author: "hubot"})})
-	if r.State != rexstatus.Blocked || r.Kind != rexstatus.Question {
+	if r.State != progstatus.Blocked || r.Kind != progstatus.Question {
 		t.Errorf("mentions: %+v", r)
 	}
 }

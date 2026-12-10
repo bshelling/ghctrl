@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/bshelling/ghctrl/actions/workflows/ci.yml/badge.svg)](https://github.com/bshelling/ghctrl/actions/workflows/ci.yml)
 
-GitHub dashboard for the Rex terminal multiplexer. `ghctrl` is a Bubble Tea TUI that runs in Rex panes, displaying pull requests, Actions runs, approval requests, and mentions.
+GitHub dashboard for the Zellij terminal multiplexer. `ghctrl` is a Bubble Tea TUI that runs in Zellij panes, displaying pull requests, Actions runs, approval requests, and mentions.
 
 ![ghctrl dashboard: repo sidebar with My PRs, My Actions, Approval Requests and Mentions panes](doc/screenshot.png)
 
@@ -10,7 +10,7 @@ GitHub dashboard for the Rex terminal multiplexer. `ghctrl` is a Bubble Tea TUI 
 
 - Go 1.23+
 - [gh CLI](https://cli.github.com/) authenticated (`gh auth login`)
-- [Rex](https://www.superlogical.com/rex/) terminal multiplexer
+- [Zellij](https://zellij.dev/) 0.46 terminal multiplexer
 
 ## Installation
 
@@ -18,34 +18,49 @@ GitHub dashboard for the Rex terminal multiplexer. `ghctrl` is a Bubble Tea TUI 
 # Build and install the binary
 make install
 
-# Install the Rex Lua module
-make rex-install
-
-# Add to ~/.config/rex/init.lua
-dofile(os.getenv("HOME") .. "/.config/ghctrl/ghctrl.lua")
-
-# Reload Rex configuration
-rex config reload
+# Write the dashboard layout to ~/.config/zellij/layouts/ghctrl.kdl
+make zellij-install
 ```
 
-Alternatively, run `ghctrl rex-snippet` to see the full installation steps.
+Start the dashboard with one of:
+
+```bash
+zellij --layout ghctrl                  # new Zellij session
+zellij action new-tab --layout ghctrl   # new tab in a running session
+ghctrl dashboard                        # new "GitHub" tab (or a new session outside Zellij)
+```
+
+Optional keybindings go in `~/.config/zellij/config.kdl` (see [Zellij shortcuts](SHORTCUTS.md#zellij-shortcuts-anywhere-in-zellij)):
+
+```kdl
+keybinds {
+    shared_except "locked" {
+        bind "Alt g" { Run "ghctrl" "dashboard" { background true; }; }
+        bind "Alt r" { Run "ghctrl" "refresh" { background true; }; }
+    }
+}
+```
+
+`ghctrl` must be on the PATH that Zellij was started with. Run `ghctrl zellij-snippet` to see the setup steps.
 
 ## Usage
 
-The dashboard opens a "GitHub" window with a repo sidebar on the left and four panes in a 2×2 grid. The panes show one repo at a time: pick a repo in the sidebar (`enter`) and all four clear and refetch for it. The first configured repo is selected when the dashboard opens.
+The dashboard opens a "GitHub" tab with a repo sidebar on the left (16% of the width) and four panes in a 2×2 grid, with Zellij's tab bar on top and status bar at the bottom. Panes close when their program exits. The panes show one repo at a time: pick a repo in the sidebar (`enter`) and all four clear and refetch for it. The first configured repo is selected when the dashboard opens.
 
 - **Top-left (prs)**: Your open pull requests
 - **Top-right (actions)**: Your recent workflow runs
 - **Bottom-left (approvals)**: PR review requests and deployment gates
 - **Bottom-right (mentions)**: Unread @-mentions and team mentions
 
-### Rex Actions
+### Zellij Commands
 
-- `shift+cmd+g` or `rex do gh_dashboard` — open the full dashboard
-- `shift+cmd+r` or `rex do gh_refresh` — refresh all ghctrl panes in this session
-- `rex do gh_pane` — split with one pane (uses `rex.ui.pick` to choose the section)
+| Command | Does |
+|---------|------|
+| `ghctrl dashboard` | Open the dashboard in a new **GitHub** tab (outside Zellij, starts a session with the dashboard layout) |
+| `ghctrl refresh` | Refresh all ghctrl panes in the current session |
+| `zellij run -- ghctrl pane <section>` | Run one pane in a new Zellij pane |
 
-**Note:** `shift+cmd+g` overrides Rex's default Go to Directory and Find Previous keybindings.
+Each dashboard has its own sidebar selection. The optional `Alt g` and `Alt r` keybindings are shown under [Installation](#installation).
 
 You can also run individual panes directly:
 
@@ -54,11 +69,11 @@ ghctrl pane prs        # or actions, approvals, mentions
 ghctrl sidebar         # repo picker; panes started without --group follow it
 ```
 
-Panes and the sidebar share their selection through a small file in `$XDG_STATE_HOME/ghctrl` (default `~/.local/state/ghctrl`), named by `--group`. The dashboard gives each window its own group.
+Panes and the sidebar share their selection through a small file in `$XDG_STATE_HOME/ghctrl` (default `~/.local/state/ghctrl`), named by `--group`. The dashboard gives each dashboard its own group.
 
 ### PR Review View
 
-Press `v` on any PR in **My PRs** or **Approval Requests** to open a full-screen review view. Inside Rex it opens in a new tab; outside Rex it runs full-screen. The view has two tabs:
+Press `v` on any PR in **My PRs** or **Approval Requests** to open a full-screen review view. Inside Zellij it opens in a new tab named `PR #N`, and `q` quits and closes that tab. Outside Zellij it runs full-screen in the current terminal. The view has two tabs:
 
 - **Files (`2`, default)**: file tree with collapse/expand, unified diff with line numbers, and viewed-state tracking (synced to GitHub). Navigate with `n`/`p`, mark files viewed with `x`, and open on GitHub with `o` (jumps to the file's anchor).
 - **Updates (`1`)**: checks summary (failing checks listed) and a timeline of commits, force-pushes, reviews, and comments (newest first). Entries after your last review are marked **NEW**.
@@ -75,7 +90,7 @@ ghctrl review https://github.com/owner/repo/pull/123
 
 ## Keys
 
-**Full reference: [SHORTCUTS.md](SHORTCUTS.md).** It covers every key, prompt, filter key, palette command, CLI command, and the Rex built-ins worth knowing. Quick summary:
+**Full reference: [SHORTCUTS.md](SHORTCUTS.md).** It covers every key, prompt, filter key, CLI command, and the Zellij built-ins worth knowing. Quick summary:
 
 ### Global Keys (All Panes)
 
@@ -167,13 +182,13 @@ Workflow runs in **My Actions**, and deployment gates in **Approval Requests**, 
   - **Successful runs:** full bar, soft green.
   - **Running jobs:** partial bar, soft green.
   - **Failed or cancelled runs:** stop where they failed, in muted red.
-- **Updates:** bars refresh with the pane (every `poll_interval`, `g`/`ctrl+r`, or `shift+cmd+r`).
+- **Updates:** bars refresh with the pane (every `poll_interval`, `g`/`ctrl+r`, or `ghctrl refresh`).
 - **Exact numbers:** `enter` shows the exact percentage in the details, and `ghctrl list actions` prints `[N%]`.
 - **Approvals pane:** the bar line only appears there while a deployment gate is waiting.
 
-## Rex Status Indicators
+## Status Indicators
 
-Each pane emits OSC 7501 program-status reports, which drive Rex tab and session indicators:
+Each pane emits OSC 7501 program-status reports. Zellij shows them in its Inbox & Attention system: a marker in the pane frame title, a symbol next to the tab name, the session indicator, and the inbox (for example, a failing PR shows as "Failed: 2 open PRs · 1 failing"). The states are:
 
 | Section   | State                                                                      |
 |-----------|----------------------------------------------------------------------------|

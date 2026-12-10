@@ -11,7 +11,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/bshelling/ghctrl/internal/rexstatus"
+	"github.com/bshelling/ghctrl/internal/progstatus"
 )
 
 func press(s string) tea.KeyMsg {
@@ -60,12 +60,12 @@ func newHarness(t *testing.T) *harness {
 					return "", nil
 				}},
 		},
-		Status: func(items []Item) rexstatus.Report {
+		Status: func(items []Item) progstatus.Report {
 			h.statusN = len(items)
-			return rexstatus.Report{State: rexstatus.Blocked, Kind: rexstatus.Question}
+			return progstatus.Report{State: progstatus.Blocked, Kind: progstatus.Question}
 		},
 	}
-	h.m = New(sec, Env{Interval: time.Minute, MaxItems: 3, Emitter: rexstatus.NewEmitterTo(h.status)})
+	h.m = New(sec, Env{Interval: time.Minute, MaxItems: 3, Emitter: progstatus.NewEmitterTo(h.status)})
 	h.send(tea.WindowSizeMsg{Width: 80, Height: 24})
 	h.send(fetchedMsg{items: []Item{{Key: "one", Head: "First"}, {Key: "two", Head: "Second"}}, at: time.Now()})
 	return h
@@ -295,7 +295,7 @@ func TestScopeChangeRefetchesAndDropsStale(t *testing.T) {
 		fetchedFor = append(fetchedFor, s)
 		return []Item{{Key: s, Head: s}}, nil
 	}}
-	m := New(sec, Env{Interval: time.Minute, Emitter: rexstatus.NewEmitterTo(&bytes.Buffer{}), Scope: func() string { return cur }})
+	m := New(sec, Env{Interval: time.Minute, Emitter: progstatus.NewEmitterTo(&bytes.Buffer{}), Scope: func() string { return cur }})
 	step := func(msg tea.Msg) {
 		nm, _ := m.Update(msg)
 		m = nm.(Model)

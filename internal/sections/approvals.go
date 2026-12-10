@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/bshelling/ghctrl/internal/github"
-	"github.com/bshelling/ghctrl/internal/rexstatus"
+	"github.com/bshelling/ghctrl/internal/progstatus"
 	"github.com/bshelling/ghctrl/internal/ui"
 )
 
@@ -114,7 +114,7 @@ func Approvals(d Deps) ui.Section {
 				},
 			},
 		},
-		Status: func(items []ui.Item) rexstatus.Report {
+		Status: func(items []ui.Item) progstatus.Report {
 			reviews, deploys := 0, 0
 			for _, it := range items {
 				if isPR(it) {
@@ -123,7 +123,7 @@ func Approvals(d Deps) ui.Section {
 					deploys++
 				}
 			}
-			r := rexstatus.Report{Title: "Approvals", State: rexstatus.Idle, Msg: "Nothing to approve"}
+			r := progstatus.Report{Title: "Approvals", State: progstatus.Idle, Msg: "Nothing to approve"}
 			if len(items) == 0 {
 				return r
 			}
@@ -134,7 +134,7 @@ func Approvals(d Deps) ui.Section {
 			if reviews > 0 {
 				parts = append(parts, plural(reviews, "review"))
 			}
-			r.State, r.Kind, r.Msg = rexstatus.Blocked, rexstatus.Permission, strings.Join(parts, " · ")+" awaiting you"
+			r.State, r.Kind, r.Msg = progstatus.Blocked, progstatus.Permission, strings.Join(parts, " · ")+" awaiting you"
 			return r
 		},
 	}

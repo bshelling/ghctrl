@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/bshelling/ghctrl/internal/github"
-	"github.com/bshelling/ghctrl/internal/rexstatus"
+	"github.com/bshelling/ghctrl/internal/progstatus"
 	"github.com/bshelling/ghctrl/internal/ui"
 )
 
@@ -54,16 +54,16 @@ func Mentions(d Deps) ui.Section {
 				},
 			},
 		},
-		Status: func(items []ui.Item) rexstatus.Report {
+		Status: func(items []ui.Item) progstatus.Report {
 			if len(items) == 0 {
-				return rexstatus.Report{State: rexstatus.Idle, Title: "Mentions", Msg: "No unread mentions"}
+				return progstatus.Report{State: progstatus.Idle, Title: "Mentions", Msg: "No unread mentions"}
 			}
 			latest := men(items[0])
 			msg := plural(len(items), "unread mention")
 			if latest.Author != "" {
 				msg += " · latest from @" + latest.Author
 			}
-			return rexstatus.Report{State: rexstatus.Blocked, Kind: rexstatus.Question, Title: "Mentions", Msg: msg}
+			return progstatus.Report{State: progstatus.Blocked, Kind: progstatus.Question, Title: "Mentions", Msg: msg}
 		},
 	}
 }

@@ -1,21 +1,21 @@
 // Command ghctrl shows GitHub PRs, Actions runs, approval requests, and
-// mentions in Rex panes.
+// mentions in Zellij panes.
 //
 //	ghctrl pane <prs|actions|approvals|mentions>   run one pane
 //	ghctrl sidebar                                   run the repo picker
-//	ghctrl lua                                       print the Rex Lua module
-//	ghctrl rex-snippet                               print the init.lua line
+//	ghctrl dashboard                                 open the dashboard in Zellij
+//	ghctrl layout                                    print the dashboard KDL layout
+//	ghctrl refresh                                   refresh every ghctrl pane
+//	ghctrl zellij-snippet                            print Zellij setup instructions
 //	ghctrl version
 package main
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -25,19 +25,17 @@ import (
 
 	"github.com/bshelling/ghctrl/internal/config"
 	"github.com/bshelling/ghctrl/internal/github"
+	"github.com/bshelling/ghctrl/internal/progstatus"
 	"github.com/bshelling/ghctrl/internal/review"
-	"github.com/bshelling/ghctrl/internal/rexstatus"
 	"github.com/bshelling/ghctrl/internal/scope"
 	"github.com/bshelling/ghctrl/internal/sections"
 	"github.com/bshelling/ghctrl/internal/sidebar"
 	"github.com/bshelling/ghctrl/internal/sys"
 	"github.com/bshelling/ghctrl/internal/ui"
+	"github.com/bshelling/ghctrl/internal/zellij"
 )
 
 var version = "dev"
-
-//go:embed ghctrl.lua
-var luaModule string
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -55,8 +53,12 @@ func usage() string {
   ghctrl list <section> print one section as plain text and exit
   ghctrl review <owner/repo> <number>   review a PR: updates, file tree, diffs
                                         (also owner/repo#N or a PR URL)
-  ghctrl lua            print the Rex Lua module (gh_dashboard action)
-  ghctrl rex-snippet    print the line to add to ~/.config/rex/init.lua
+  ghctrl dashboard      open the dashboard (sidebar + 4 panes) in a Zellij tab,
+                        or a new Zellij session when run outside Zellij
+  ghctrl layout [--group id]
+                        print the dashboard as a Zellij KDL layout
+  ghctrl refresh        refresh every ghctrl pane in the Zellij session
+  ghctrl zellij-snippet print Zellij setup: layout file and keybindings
   ghctrl version`
 }
 
@@ -88,11 +90,35 @@ func run(args []string) error {
 			return fmt.Errorf("%v\n%s", err, usage())
 		}
 		return runReview(repo, n)
-	case "lua":
-		fmt.Print(luaModule)
+	case "dashboard":
+		if len(args) != 1 {
+			return fmt.Errorf("dashboard takes no arguments\n%s", usage())
+		}
+		group := "dash-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+		return zellij.OpenDashboard(sys.Self(), group)
+	case "layout":
+		rest, group, err := parseGroup(args[1:])
+		if err != nil || len(rest) != 0 {
+			return fmt.Errorf("layout takes only --group\n%s", usage())
+		}
+		if !hasGroupFlag(args[1:]) {
+			group = "" // static layout: panes use the default group
+		}
+		fmt.Print(zellij.Layout("ghctrl", group))
 		return nil
-	case "rex-snippet":
-		return printSnippet()
+	case "refresh":
+		if len(args) != 1 {
+			return fmt.Errorf("refresh takes no arguments\n%s", usage())
+		}
+		n, err := zellij.RefreshPanes()
+		if err != nil {
+			return err
+		}
+		fmt.Printf("refreshed %d panes\n", n)
+		return nil
+	case "zellij-snippet":
+		printSnippet()
+		return nil
 	case "version", "--version", "-v":
 		fmt.Println(version)
 		return nil
@@ -127,7 +153,17 @@ func parseGroup(args []string) (rest []string, group string, err error) {
 	return rest, group, nil
 }
 
-func setup(emitter *rexstatus.Emitter) (sections.Deps, error) {
+// hasGroupFlag reports whether args contain --group.
+func hasGroupFlag(args []string) bool {
+	for _, a := range args {
+		if a == "--group" || strings.HasPrefix(a, "--group=") {
+			return true
+		}
+	}
+	return false
+}
+
+func setup(emitter *progstatus.Emitter) (sections.Deps, error) {
 	cfg, err := config.Load(config.Path())
 	if err != nil {
 		return sections.Deps{}, err
@@ -151,7 +187,7 @@ func setup(emitter *rexstatus.Emitter) (sections.Deps, error) {
 }
 
 func runPane(name, group string) error {
-	emitter := rexstatus.NewEmitter()
+	emitter := progstatus.NewEmitter()
 	deps, err := setup(emitter)
 	if err != nil {
 		return err
@@ -170,9 +206,9 @@ func runPane(name, group string) error {
 }
 
 // runList fetches a section once and prints it as plain text (no TUI, no
-// Rex status). Handy for scripting and for checking auth/config.
+// program status). Handy for scripting and for checking auth/config.
 func runList(name string) error {
-	deps, err := setup(rexstatus.NewEmitterTo(io.Discard))
+	deps, err := setup(progstatus.NewEmitterTo(io.Discard))
 	if err != nil {
 		return err
 	}
@@ -205,7 +241,7 @@ func runList(name string) error {
 	}
 	if sec.Status != nil {
 		r := sec.Status(items)
-		fmt.Printf("rex status: %s %s %s\n", r.State, r.Kind, r.Msg)
+		fmt.Printf("status: %s %s %s\n", r.State, r.Kind, r.Msg)
 	}
 	return nil
 }
@@ -225,22 +261,24 @@ func runSidebar(group string) error {
 	return err
 }
 
-// printSnippet installs nothing; it prints what to paste into init.lua.
-func printSnippet() error {
-	home, _ := os.UserHomeDir()
-	dir := filepath.Join(home, ".config", "ghctrl")
-	path := filepath.Join(dir, "ghctrl.lua")
-	fmt.Printf(`# 1. Save the Lua module:
-mkdir -p %s && ghctrl lua > %s
+// printSnippet installs nothing; it prints the Zellij setup steps.
+func printSnippet() {
+	fmt.Print(`# 1. Save the dashboard layout:
+mkdir -p ~/.config/zellij/layouts && ghctrl layout > ~/.config/zellij/layouts/ghctrl.kdl
 
-# 2. Add this line to ~/.config/rex/init.lua:
-dofile(os.getenv("HOME") .. "/.config/ghctrl/ghctrl.lua")
+# Open it as a new session, or as a tab in the current one:
+zellij --layout ghctrl
+zellij action new-tab --layout ghctrl
 
-# 3. Reload Rex config, then press shift+cmd+g or run:
-rex config reload
-rex do gh_dashboard
-`, dir, path)
-	return nil
+# 2. Add keybindings to ~/.config/zellij/config.kdl (ghctrl must be on the
+# PATH Zellij was started with):
+keybinds {
+    shared_except "locked" {
+        bind "Alt g" { Run "ghctrl" "dashboard" { background true; }; }
+        bind "Alt r" { Run "ghctrl" "refresh" { background true; }; }
+    }
+}
+`)
 }
 
 // parseReviewTarget accepts "owner/repo N", "owner/repo#N", or a PR URL
@@ -276,8 +314,8 @@ func parseReviewTarget(args []string) (string, int, error) {
 	return "", 0, bad
 }
 
-// runReview runs the full-screen PR review view. Inside Rex it names its
-// window "PR #N" (the window closes when the view quits).
+// runReview runs the full-screen PR review view. Zellij names the
+// tab when it opens it.
 func runReview(repo string, n int) error {
 	cfg, err := config.Load(config.Path())
 	if err != nil {
@@ -287,7 +325,6 @@ func runReview(repo string, n int) error {
 	if err != nil {
 		return err
 	}
-	sys.RenameRexWindow(fmt.Sprintf("PR #%d", n))
 	_, err = tea.NewProgram(review.New(gh, repo, n, sys.OpenURL), tea.WithAltScreen()).Run()
 	return err
 }

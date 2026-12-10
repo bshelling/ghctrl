@@ -2,28 +2,37 @@
 
 Every key and command ghctrl responds to, grouped by where you use it.
 
-- [Rex shortcuts (anywhere in Rex)](#rex-shortcuts-anywhere-in-rex)
+- [Zellij shortcuts (anywhere in Zellij)](#zellij-shortcuts-anywhere-in-zellij)
 - [Keys in every pane](#keys-in-every-pane)
 - [Quick actions per pane](#quick-actions-per-pane)
 - [Prompts and the details view](#prompts-and-the-details-view)
 - [PR review view](#pr-review-view)
 - [Filtering](#filtering)
-- [Command palette and `rex do`](#command-palette-and-rex-do)
+- [Zellij commands](#zellij-commands)
 - [Command line](#command-line)
-- [Useful Rex built-ins](#useful-rex-built-ins)
+- [Useful Zellij built-ins](#useful-zellij-built-ins)
 
 ---
 
-## Rex shortcuts (anywhere in Rex)
+## Zellij shortcuts (anywhere in Zellij)
 
-ghctrl defines these in `~/.config/ghctrl/ghctrl.lua`, which `~/.config/rex/init.lua` loads.
+Optional. ghctrl doesn't bind these itself; add them to `~/.config/zellij/config.kdl`:
 
-| Shortcut | Action | What it does |
+```kdl
+keybinds {
+    shared_except "locked" {
+        bind "Alt g" { Run "ghctrl" "dashboard" { background true; }; }
+        bind "Alt r" { Run "ghctrl" "refresh" { background true; }; }
+    }
+}
+```
+
+| Shortcut | Command | What it does |
 |---|---|---|
-| `shift+cmd+g` | `gh_dashboard` | Open a **GitHub** tab with a repo sidebar on the left and four panes: My PRs, My Actions, Approval Requests, Mentions |
-| `shift+cmd+r` | `gh_refresh` | Refresh **every** ghctrl pane in the current Rex session, from any tab |
+| `Alt g` | `ghctrl dashboard` | Open a **GitHub** tab with a repo sidebar on the left and four panes: My PRs, My Actions, Approval Requests, Mentions |
+| `Alt r` | `ghctrl refresh` | Refresh **every** ghctrl pane in the current Zellij session, from any tab |
 
-> `shift+cmd+g` replaces Rex's default *Go to Directory* and *Find Previous* bindings.
+> `ghctrl` must be on the PATH that Zellij was started with. The keys do nothing in locked mode.
 
 ---
 
@@ -42,7 +51,7 @@ Lists the repos under `repos:` in `config.yaml`. The four panes show **one repo 
 
 ## Keys in every pane
 
-These work in all four panes. Click a pane, or use `alt+cmd+arrow`, to focus it.
+These work in all four panes. Click a pane, or use the focus keys in [Useful Zellij built-ins](#useful-zellij-built-ins), to focus it.
 
 ### Navigation
 
@@ -60,7 +69,7 @@ These work in all four panes. Click a pane, or use `alt+cmd+arrow`, to focus it.
 | Key | Does |
 |---|---|
 | `enter` | Show the selected item's details |
-| `o` | Open the selected item on GitHub. Inside Rex it opens in your client's browser via `rex open`, even when the pane runs on a remote server |
+| `o` | Open the selected item on GitHub in your local browser |
 | `/` | Filter the list (see [Filtering](#filtering)) |
 
 ### Pane
@@ -70,7 +79,7 @@ These work in all four panes. Click a pane, or use `alt+cmd+arrow`, to focus it.
 | `g` | Refresh this pane now |
 | `ctrl+r` | Refresh this pane now. Works in **every** mode (details, prompts, filtering) without leaving it |
 | `?` | Show or hide all keys for this pane |
-| `q` | Quit this pane. Clears its Rex tab indicator |
+| `q` | Quit this pane. Clears its status indicator |
 | `ctrl+c` | Quit this pane from any mode |
 
 Panes also refresh on their own every 5 minutes (the `poll_interval` setting).
@@ -92,7 +101,7 @@ Each action applies to the **selected** item. If an action doesn't fit that item
 | `m` | Merge, using `merge_method` (default squash) | Non-draft PRs without conflicts | ✔ | — |
 | `d` | Toggle draft / ready for review | Any PR | ✔ | — |
 
-The clipboard copy uses OSC 52, so it reaches your local clipboard even over remote Rex connections.
+The clipboard copy uses OSC 52, so it reaches the clipboard of the terminal you're using.
 
 ### My Actions
 
@@ -165,7 +174,7 @@ Workflow runs and deployment gates show their exact progress (`Progress: N%`) he
 
 ## PR review view
 
-The `v` action on a PR in My PRs or Approval Requests opens a full-screen review view: file tree, diffs, timeline, and in-place reviews. Inside Rex it opens in a **new tab** named `PR #N`. Outside Rex it runs full-screen and returns you to the pane when you quit.
+The `v` action on a PR in My PRs or Approval Requests opens a full-screen review view: file tree, diffs, timeline, and in-place reviews. Inside Zellij it opens in a **new tab** named `PR #N`. Outside Zellij it runs full-screen in the current terminal and returns you to the pane when you quit.
 
 You can also run it from the command line: `ghctrl review owner/repo 123`, `owner/repo#123`, or paste a full PR URL.
 
@@ -178,7 +187,7 @@ The view has two tabs:
 
 | Key | Does |
 |---|---|
-| `q` / `ctrl+c` | Quit (closes the tab if inside Rex) |
+| `q` / `ctrl+c` | Quit (closes the tab if inside Zellij) |
 | `g` / `ctrl+r` | Refresh |
 | `1` | Switch to Updates tab |
 | `2` | Switch to Files tab |
@@ -247,17 +256,18 @@ While you're typing a filter, letter keys go into the filter, so `q`, `g`, `o` a
 
 ---
 
-## Command palette and `rex do`
+## Zellij commands
 
-Open the palette with `shift+cmd+p` and type the title. Or run the action name from any Rex terminal:
+Run these from any shell:
 
-| Palette title | Command | Does |
-|---|---|---|
-| GitHub Dashboard | `rex do gh_dashboard` | Open the GitHub tab (repo sidebar + 4 panes) |
-| GitHub: Refresh Panes | `rex do gh_refresh` | Refresh all ghctrl panes; prints `{"refreshed": N}` |
-| GitHub Pane | `rex do gh_pane section=prs` | Split the current pane and add one section beside it. Sections: `prs`, `actions`, `approvals`, `mentions`. Without `section=` you pick from a list |
+| Command | Does |
+|---|---|
+| `ghctrl dashboard` | Open the GitHub tab (repo sidebar + 4 panes). Outside Zellij, starts a session with the dashboard layout |
+| `ghctrl refresh` | Refresh all ghctrl panes in the current Zellij session |
+| `zellij --layout ghctrl` | Start a new Zellij session with the dashboard |
+| `zellij run -- ghctrl pane <section>` | Run one pane in a new Zellij pane. Sections: `prs`, `actions`, `approvals`, `mentions` |
 
-After changing `~/.config/rex/init.lua`, run `rex config reload`.
+Inside a session, `zellij action new-tab --layout ghctrl` adds the dashboard as a tab. Run `ghctrl zellij-snippet` for the setup steps.
 
 ---
 
@@ -267,27 +277,26 @@ After changing `~/.config/rex/init.lua`, run `rex config reload`.
 |---|---|
 | `ghctrl pane <section> [--group id]` | Run one pane in the current terminal (`prs`, `actions`, `approvals`, `mentions`). It shows the repo selected in the sidebar of the same `--group` (default `default`), or the first configured repo |
 | `ghctrl sidebar [--group id]` | Run the repo sidebar. Selecting a repo re-scopes every pane in the same group |
-| `ghctrl list <section>` | Print a section as plain text and exit, with progress as `[N%]` and the computed Rex status. Good for checking auth and config |
+| `ghctrl list <section>` | Print a section as plain text and exit, with progress as `[N%]` and the computed status. Good for checking auth and config |
 | `ghctrl review <owner/repo> <number>` | Review a PR: updates, file tree, diffs. Also accepts `owner/repo#N` or a PR URL |
-| `ghctrl lua` | Print the Rex Lua module |
-| `ghctrl rex-snippet` | Print the setup steps and the `init.lua` line |
+| `ghctrl dashboard` | Open the dashboard in a new **GitHub** tab, or start a Zellij session with it outside Zellij |
+| `ghctrl layout [--group id]` | Print the dashboard KDL layout (uses `ghctrl` from PATH). Without `--group`, panes follow the `default` group |
+| `ghctrl refresh` | Refresh every ghctrl pane in the current Zellij session |
+| `ghctrl zellij-snippet` | Print the setup steps and the keybindings |
 | `ghctrl version` | Print the version |
 | `ghctrl help` | Print usage |
 
-From the repo: `make install` installs the binary, and `make rex-install` writes the Lua module.
+From the repo: `make install` installs the binary, and `make zellij-install` writes the dashboard layout to `~/.config/zellij/layouts/ghctrl.kdl`.
 
 ---
 
-## Useful Rex built-ins
+## Useful Zellij built-ins
 
-These are Rex's own defaults (Rex for Mac), not ghctrl's, but they're the ones you'll use with the dashboard.
+These are Zellij's default keys, not ghctrl's. They may differ if your Zellij config changes them.
 
 | Shortcut | Does |
 |---|---|
-| `alt+cmd+←/→/↑/↓` | Focus the pane in that direction |
-| `cmd+]` / `cmd+[` | Focus the next / previous pane |
-| `shift+cmd+enter` | Zoom the current pane to fill the tab (press again to restore) |
-| `ctrl+tab` or `shift+cmd+]` | Next tab |
-| `ctrl+shift+tab` or `shift+cmd+[` | Previous tab |
-| `cmd+k` | Session picker. Shows ghctrl's "needs you" indicators per session |
-| `shift+cmd+p` | Command palette |
+| `Alt ←/→/↑/↓` | Focus the pane in that direction |
+| `Ctrl p`, then `f` | Zoom the current pane to fill the tab (press again to restore) |
+| `Ctrl t`, then `h` / `l` | Previous / next tab |
+| `Ctrl g` | Lock or unlock Zellij (`Alt g` and `Alt r` don't work while locked) |

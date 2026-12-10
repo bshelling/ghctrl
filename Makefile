@@ -1,4 +1,4 @@
-.PHONY: build test race lint fmt install rex-install clean
+.PHONY: build test race lint fmt install zellij-install clean
 
 VERSION ?= $(shell git describe --always --dirty 2>/dev/null || echo "dev")
 PREFIX ?= $(HOME)/.local
@@ -28,9 +28,10 @@ install: build
 	rm -f $(PREFIX)/bin/ghctrl
 	cp bin/ghctrl $(PREFIX)/bin/ghctrl
 
-rex-install: build
-	mkdir -p ~/.config/ghctrl
-	./bin/ghctrl lua > ~/.config/ghctrl/ghctrl.lua
+zellij-install: build
+	mkdir -p ~/.config/zellij/layouts
+	./bin/ghctrl layout > ~/.config/zellij/layouts/ghctrl.kdl
+	@echo "Layout saved. Run 'ghctrl zellij-snippet' for keybindings."
 
 clean:
 	rm -rf bin/ *.test

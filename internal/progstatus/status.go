@@ -1,9 +1,9 @@
-// Package rexstatus emits Rex program-status reports (OSC 7501).
+// Package progstatus emits program-status reports (OSC 7501). Zellij shows
+// them in its Inbox & Attention view and as pane-frame and tab markers.
 //
-// Spec: https://www.superlogical.com/rex/docs/build/program-status
 // Format: ESC ] 7501 ; key=value(:key=value)* BEL
 // msg and title are base64-encoded UTF-8 without control characters.
-package rexstatus
+package progstatus
 
 import (
 	"encoding/base64"

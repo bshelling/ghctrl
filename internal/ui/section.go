@@ -1,5 +1,5 @@
 // Package ui is a generic Bubble Tea pane: a polled, filterable list with
-// per-item quick actions, a detail view, and Rex status reporting.
+// per-item quick actions, a detail view, and program-status reporting.
 // Sections (internal/sections) supply data and actions; this package owns
 // all terminal interaction.
 package ui
@@ -13,7 +13,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/list"
 
-	"github.com/bshelling/ghctrl/internal/rexstatus"
+	"github.com/bshelling/ghctrl/internal/progstatus"
 )
 
 // ErrNotConfigured is returned by Fetch when no repos are configured.
@@ -76,8 +76,8 @@ type Section struct {
 	Title   string
 	Fetch   func(ctx context.Context) ([]Item, error)
 	Actions []Action
-	// Status maps the current items to a Rex program-status report.
-	Status func(items []Item) rexstatus.Report
+	// Status maps the current items to a program-status report.
+	Status func(items []Item) progstatus.Report
 	// Empty is shown when there are no items.
 	Empty string
 	// ShowProgress adds a progress-bar line under every item (Item.Progress).
@@ -88,7 +88,7 @@ type Section struct {
 type Env struct {
 	Interval      time.Duration
 	MaxItems      int // items shown per pane; <=0 means unlimited
-	Emitter       *rexstatus.Emitter
+	Emitter       *progstatus.Emitter
 	RateRemaining func() int64
 	Open          func(url string) error
 	Copy          func(text string) error
